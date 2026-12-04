@@ -13,6 +13,40 @@ export function formatDateLong(date: string | Date): string {
   return format(d, "dd 'de' MMMM 'de' yyyy", { locale: ptBR })
 }
 
+/** "quinta-feira, 24 de dezembro de 2026" */
+export function formatDateWithWeekday(date: string | Date): string {
+  const d = typeof date === 'string' ? parseISO(date) : date
+  return format(d, "EEEE, dd 'de' MMMM 'de' yyyy", { locale: ptBR })
+}
+
+/** Label for a service: its custom title, else "Domingo" / "Culto especial". */
+export function serviceLabel(date: string, title?: string | null): string {
+  const t = title?.trim()
+  if (t) return t
+  return isSunday(parseISO(date)) ? 'Domingo' : 'Culto especial'
+}
+
+/** A special service: has a custom title or falls on a weekday other than Sunday. */
+export function isSpecialService(date: string, title?: string | null): boolean {
+  return !!title?.trim() || !isSunday(parseISO(date))
+}
+
+/**
+ * Upcoming services after the next Sunday's slot: includes weekday events before it.
+ * Weekday rows with neither a title nor songs are leftovers and are skipped.
+ */
+export function followingServices<
+  T extends { date: string; title?: string | null; sunday_songs: unknown[] },
+>(upcoming: T[], nextSundayStr: string, count = 4): T[] {
+  return upcoming
+    .filter((s) => s.date !== nextSundayStr)
+    .filter(
+      (s) =>
+        isSunday(parseISO(s.date)) || !!s.title?.trim() || s.sunday_songs.length > 0
+    )
+    .slice(0, count)
+}
+
 export function getNextSunday(): Date {
   const today = startOfDay(new Date())
   return isSunday(today) ? today : nextSunday(today)

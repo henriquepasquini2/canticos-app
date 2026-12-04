@@ -13,7 +13,14 @@ import { useSongStats } from '@/hooks/useSongs'
 import { useUpcomingSundays } from '@/hooks/useSundays'
 import { useSuggestions } from '@/hooks/useSuggestions'
 import { useMultiRealtime, REALTIME, LIVE_DATA_POLL_MS } from '@/hooks/useRealtime'
-import { formatDateLong, getNextSunday } from '@/lib/utils'
+import {
+  formatDateLong,
+  formatDateWithWeekday,
+  getNextSunday,
+  followingServices,
+  isSpecialService,
+  serviceLabel,
+} from '@/lib/utils'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { formatSongTitle, DriveLink } from '@/components/songs/SongName'
@@ -47,7 +54,7 @@ function StatCard({
 
 export function Dashboard() {
   const stats = useSongStats()
-  const { sundays: upcoming, refetch: refetchUpcoming } = useUpcomingSundays(5)
+  const { sundays: upcoming, refetch: refetchUpcoming } = useUpcomingSundays(8)
   const { pendingCount, refetch: refetchSuggestions } = useSuggestions()
 
   const refreshDashboard = useCallback(() => {
@@ -67,7 +74,7 @@ export function Dashboard() {
   const nextSunday = getNextSunday()
   const nextSundayStr = format(nextSunday, 'yyyy-MM-dd')
   const nextSundayData = upcoming.find((s) => s.date === nextSundayStr)
-  const followingSundays = upcoming.filter((s) => s.date > nextSundayStr).slice(0, 4)
+  const followingSundays = followingServices(upcoming, nextSundayStr)
 
   return (
     <div className="space-y-8 max-w-6xl">
@@ -108,7 +115,9 @@ export function Dashboard() {
       <div className="grid lg:grid-cols-2 gap-6">
         <div className="rounded-xl border border-border bg-bg-card p-6">
           <div className="flex items-center justify-between mb-4">
-            <h2 className="text-lg font-semibold">Próximo Domingo</h2>
+            <h2 className="text-lg font-semibold">
+              {nextSundayData?.title?.trim() || 'Próximo Domingo'}
+            </h2>
             <Link to={`/admin/domingo/${nextSundayStr}`}>
               <Button size="sm" variant="secondary">
                 <CalendarPlus size={14} />
@@ -145,7 +154,7 @@ export function Dashboard() {
 
         <div className="rounded-xl border border-border bg-bg-card p-6">
           <div className="flex items-center justify-between mb-4">
-            <h2 className="text-lg font-semibold">Domingos Seguintes</h2>
+            <h2 className="text-lg font-semibold">Próximos Cultos</h2>
             <Link to="/admin/calendario">
               <Button size="sm" variant="ghost">
                 Ver todos <ArrowRight size={14} />
@@ -159,8 +168,13 @@ export function Dashboard() {
                 to={`/admin/domingo/${s.date}`}
                 className="block rounded-lg bg-bg-secondary p-3 hover:bg-bg-primary transition-colors"
               >
-                <p className="text-sm font-medium mb-1">
-                  {formatDateLong(s.date)}
+                {isSpecialService(s.date, s.title) && (
+                  <p className="text-xs font-semibold uppercase tracking-wider text-warning mb-0.5">
+                    {serviceLabel(s.date, s.title)}
+                  </p>
+                )}
+                <p className="text-sm font-medium mb-1 first-letter:uppercase">
+                  {formatDateWithWeekday(s.date)}
                 </p>
                 <div className="flex flex-wrap gap-1.5">
                   {s.sunday_songs.map((ss) => (
@@ -184,7 +198,7 @@ export function Dashboard() {
             ))}
             {followingSundays.length === 0 && (
               <p className="text-sm text-text-muted">
-                Nenhum domingo agendado.
+                Nenhum culto agendado.
               </p>
             )}
           </div>

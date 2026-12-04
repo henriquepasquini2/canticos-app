@@ -9,9 +9,12 @@ export interface Song {
   created_at: string
 }
 
+/** A service (culto) on a given date — usually a Sunday, or a special event on any weekday. */
 export interface Sunday {
   id: number
   date: string
+  /** Optional name for special services, e.g. "Culto de Natal". */
+  title?: string | null
   notes: string | null
   created_at: string
 }

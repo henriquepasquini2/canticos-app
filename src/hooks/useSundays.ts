@@ -39,19 +39,23 @@ export function useSunday(date: string | undefined) {
   const fetchSunday = useCallback(async () => {
     if (!date) { setLoading(false); return }
 
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('sundays')
       .select('*, sunday_songs(*, song:songs(*))')
       .eq('date', date)
-      .single()
+      .maybeSingle()
 
-    if (data) {
-      const mapped = {
-        ...data,
-        sunday_songs: (data.sunday_songs || [])
-          .sort((a: SundaySong, b: SundaySong) => a.position - b.position),
-      }
-      setSunday(mapped as SundayWithSongs)
+    if (!error) {
+      // No row yet for this date → clear, so a previous date's data never lingers.
+      setSunday(
+        data
+          ? ({
+              ...data,
+              sunday_songs: (data.sunday_songs || [])
+                .sort((a: SundaySong, b: SundaySong) => a.position - b.position),
+            } as SundayWithSongs)
+          : null
+      )
     }
     setLoading(false)
   }, [date])

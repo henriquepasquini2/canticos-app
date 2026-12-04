@@ -6,6 +6,7 @@ import {
   type DropResult,
 } from '@hello-pangea/dnd'
 import { useBlocker } from 'react-router-dom'
+import { isSunday, parseISO } from 'date-fns'
 import { Search, Music, Save, AlertTriangle, Plus, ExternalLink, Trash2 } from 'lucide-react'
 import { useSongsWithStats } from '@/hooks/useSongs'
 import { useSunday } from '@/hooks/useSundays'
@@ -17,8 +18,9 @@ import {
 } from '@/hooks/useRealtime'
 import { DraggableSong } from './DraggableSong'
 import { Button } from '@/components/ui/Button'
+import { Input } from '@/components/ui/Input'
 import { Badge } from '@/components/ui/Badge'
-import { getDiversityColor, getDiversityBg, formatDateLong, cn } from '@/lib/utils'
+import { getDiversityColor, getDiversityBg, formatDateWithWeekday, cn } from '@/lib/utils'
 import { formatSongTitle, getDriveUrl } from '@/components/songs/SongName'
 import { toast } from 'sonner'
 import { supabase } from '@/lib/supabase'
@@ -46,6 +48,12 @@ export function ScheduleBuilder({ date }: ScheduleBuilderProps) {
     [user]
   )
 
+  const onSunday = isSunday(parseISO(date))
+  const [titleDraft, setTitleDraft] = useState('')
+  const [savingTitle, setSavingTitle] = useState(false)
+  /** True while the user is editing the service name (don't overwrite it on refetch). */
+  const titleDirtyRef = useRef(false)
+
   const [localSongIds, setLocalSongIds] = useState<number[]>([])
   const [saving, setSaving] = useState(false)
   const serverSongIdsRef = useRef<string>('[]')
@@ -65,7 +73,12 @@ export function ScheduleBuilder({ date }: ScheduleBuilderProps) {
 
   useEffect(() => {
     scheduleDirtyRef.current = false
+    titleDirtyRef.current = false
   }, [date])
+
+  useEffect(() => {
+    if (!titleDirtyRef.current) setTitleDraft(sunday?.title ?? '')
+  }, [sunday])
 
   useEffect(() => {
     if (!sunday) {
@@ -203,6 +216,36 @@ export function ScheduleBuilder({ date }: ScheduleBuilderProps) {
     }
   }
 
+  const handleSaveTitle = async () => {
+    const title = titleDraft.trim() || null
+    if ((sunday?.title?.trim() || null) === title) {
+      titleDirtyRef.current = false
+      return
+    }
+    setSavingTitle(true)
+    const { error } = sunday
+      ? await supabase.from('sundays').update({ title }).eq('id', sunday.id)
+      : await supabase
+          .from('sundays')
+          .upsert({ date, title }, { onConflict: 'date' })
+    setSavingTitle(false)
+
+    if (error) {
+      console.error('Title save error:', error)
+      toast.error(
+        /title/i.test(error.message)
+          ? 'Banco sem a coluna "title": rode a migração 14_special_services.sql no Supabase.'
+          : isRlsOrAuthError(error)
+            ? 'Sem permissão ou sessão expirada. Atualize a página.'
+            : 'Erro ao salvar o nome do culto'
+      )
+      return
+    }
+    titleDirtyRef.current = false
+    await refetch()
+    toast.success(title ? `Nome salvo: ${title}` : 'Nome do culto removido')
+  }
+
   const canDeleteComment = useCallback(
     (commentUserId: string | null) => {
       if (!user?.id) return false
@@ -247,8 +290,12 @@ export function ScheduleBuilder({ date }: ScheduleBuilderProps) {
     return (
       <div className="space-y-6 min-w-0 overflow-hidden">
         <div>
-          <h1 className="text-2xl font-bold">Programação</h1>
-          <p className="text-text-secondary mt-1">{formatDateLong(date)}</p>
+          <h1 className="text-2xl font-bold">
+            {sunday?.title?.trim() || 'Programação'}
+          </h1>
+          <p className="text-text-secondary mt-1 first-letter:uppercase">
+            {formatDateWithWeekday(date)}
+          </p>
         </div>
 
         {/* Song list */}
@@ -356,8 +403,37 @@ export function ScheduleBuilder({ date }: ScheduleBuilderProps) {
       )}
 
       <div>
-        <h1 className="text-2xl font-bold">Montar Domingo</h1>
-        <p className="text-text-secondary mt-1">{formatDateLong(date)}</p>
+        <h1 className="text-2xl font-bold">
+          {sunday?.title?.trim() ||
+            (onSunday ? 'Montar Domingo' : 'Montar Culto Especial')}
+        </h1>
+        <p className="text-text-secondary mt-1 first-letter:uppercase">
+          {formatDateWithWeekday(date)}
+        </p>
+        <div className="mt-4 max-w-md">
+          <Input
+            id="service_title"
+            label={
+              onSunday
+                ? 'Nome do culto (opcional, para domingos especiais)'
+                : 'Nome do culto'
+            }
+            placeholder={onSunday ? 'Ex.: Culto de Páscoa' : 'Ex.: Culto de Natal'}
+            value={titleDraft}
+            disabled={savingTitle}
+            onChange={(e) => {
+              titleDirtyRef.current = true
+              setTitleDraft(e.target.value)
+            }}
+            onBlur={() => void handleSaveTitle()}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur()
+            }}
+          />
+          <p className="mt-1 text-xs text-text-muted">
+            Salva ao sair do campo ou apertar Enter.
+          </p>
+        </div>
       </div>
 
       <DragDropContext onDragEnd={handleDragEnd}>
