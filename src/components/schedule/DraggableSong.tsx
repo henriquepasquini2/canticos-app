@@ -2,6 +2,7 @@ import { Draggable } from '@hello-pangea/dnd'
 import { GripVertical, X, ExternalLink } from 'lucide-react'
 import { getDiversityBg, cn } from '@/lib/utils'
 import { formatSongTitle, getDriveUrl } from '@/components/songs/SongName'
+import { SongTags } from '@/components/songs/SongTags'
 import type { SongWithStats } from '@/lib/types'
 
 interface DraggableSongProps {
@@ -53,7 +54,8 @@ export function DraggableSong({
               </span>
               <ExternalLink size={10} className="opacity-40 shrink-0" />
             </a>
-            <p className="text-xs text-text-muted truncate">
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-text-muted">
+              <span>
               {days >= 99999
                 ? 'Nunca tocada'
                 : days < 0
@@ -61,6 +63,8 @@ export function DraggableSong({
                   : days === 0
                     ? 'Hoje'
                     : `${days} dias atrás`}
+              </span>
+              <SongTags tags={song.tags} />
             </p>
           </div>
           <button

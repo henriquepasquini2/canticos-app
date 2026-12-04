@@ -7,6 +7,9 @@ import { Badge } from '@/components/ui/Badge'
 import { SongDetail } from '@/components/songs/SongDetail'
 import { formatDate, getDiversityColor, cn } from '@/lib/utils'
 import { formatSongTitle } from '@/components/songs/SongName'
+import { SongTags } from '@/components/songs/SongTags'
+import { TagFilter } from '@/components/songs/TagFilter'
+import { hasAllTags, searchKey, songSearchText } from '@/lib/tags'
 import { FORGOTTEN_DAYS } from '@/lib/constants'
 import type { SongFilter, SongWithStats } from '@/lib/types'
 
@@ -31,6 +34,7 @@ export function Catalog() {
   })
   const [filter, setFilter] = useState<SongFilter>('all')
   const [search, setSearch] = useState('')
+  const [selectedTags, setSelectedTags] = useState<string[]>([])
   const [selectedSong, setSelectedSong] = useState<SongWithStats | null>(null)
   const [sortKey, setSortKey] = useState<SortKey>('number')
   const [sortDir, setSortDir] = useState<SortDir>('asc')
@@ -58,7 +62,8 @@ export function Catalog() {
     }
   }, [songs])
 
-  const filtered = useMemo(() => {
+  /** Songs after the status filter (tag counts are computed on these). */
+  const statusFiltered = useMemo(() => {
     let result = songs
 
     switch (filter) {
@@ -86,14 +91,15 @@ export function Catalog() {
         )
         break
     }
+    return result
+  }, [songs, filter])
 
-    if (search) {
-      const q = search.toLowerCase()
-      result = result.filter(
-        (s) =>
-          s.name.toLowerCase().includes(q) ||
-          String(s.number).includes(q)
-      )
+  const filtered = useMemo(() => {
+    let result = statusFiltered.filter((s) => hasAllTags(s.tags, selectedTags))
+
+    const q = searchKey(search.trim())
+    if (q) {
+      result = result.filter((s) => songSearchText(s).includes(q))
     }
 
     const sorted = [...result].sort((a, b) => {
@@ -123,7 +129,7 @@ export function Catalog() {
     })
 
     return sorted
-  }, [songs, filter, search, sortKey, sortDir])
+  }, [statusFiltered, selectedTags, search, sortKey, sortDir])
 
   const filterOptions = [
     { value: 'all', label: 'Todas', count: counts.all },
@@ -159,7 +165,7 @@ export function Catalog() {
           />
           <input
             type="text"
-            placeholder="Buscar por nome ou número..."
+            placeholder="Buscar por nome, número, tema ou tag..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full rounded-lg border border-border bg-bg-input pl-9 pr-3 py-2 text-sm text-text-primary placeholder:text-text-muted outline-none focus:border-accent-light"
@@ -171,6 +177,12 @@ export function Catalog() {
         options={filterOptions}
         value={filter}
         onChange={(v) => setFilter(v as SongFilter)}
+      />
+
+      <TagFilter
+        songs={statusFiltered}
+        selected={selectedTags}
+        onChange={setSelectedTags}
       />
 
       <div className="overflow-x-auto rounded-xl border border-border">
@@ -230,6 +242,7 @@ export function Catalog() {
                   <span className="font-medium">
                     {formatSongTitle(song.number, song.name)}
                   </span>
+                  <SongTags tags={song.tags} className="mt-1 flex" />
                 </td>
                 <td className="px-4 py-3 text-text-secondary text-xs">
                   {song.last_played
@@ -278,6 +291,7 @@ export function Catalog() {
       </div>
 
       <SongDetail
+        key={selectedSong?.id}
         song={selectedSong}
         open={!!selectedSong}
         onClose={() => setSelectedSong(null)}
@@ -285,6 +299,7 @@ export function Catalog() {
           refetch()
           setSelectedSong(null)
         }}
+        onRefresh={() => void refetch()}
       />
     </div>
   )

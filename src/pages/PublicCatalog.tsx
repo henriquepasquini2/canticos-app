@@ -5,6 +5,9 @@ import { useMultiRealtime, REALTIME } from '@/hooks/useRealtime'
 import { formatDate } from '@/lib/utils'
 import { formatSongTitle, getDriveUrl } from '@/components/songs/SongName'
 import { getDriveRootUrl } from '@/lib/driveRoot'
+import { SongTags } from '@/components/songs/SongTags'
+import { TagFilter } from '@/components/songs/TagFilter'
+import { hasAllTags, searchKey, songSearchText } from '@/lib/tags'
 
 type SortKey = 'number' | 'last_played' | 'executions'
 type SortDir = 'asc' | 'desc'
@@ -23,6 +26,7 @@ export function PublicCatalog() {
 
   useMultiRealtime(REALTIME.songsAndLinks, refreshCatalog, true)
   const [search, setSearch] = useState('')
+  const [selectedTags, setSelectedTags] = useState<string[]>([])
   const [sortKey, setSortKey] = useState<SortKey>('number')
   const [sortDir, setSortDir] = useState<SortDir>('asc')
 
@@ -35,15 +39,17 @@ export function PublicCatalog() {
     }
   }
 
-  const filtered = useMemo(() => {
-    let result = songs.filter((s) => s.is_playable && s.is_ready)
+  const playable = useMemo(
+    () => songs.filter((s) => s.is_playable && s.is_ready),
+    [songs]
+  )
 
-    if (search) {
-      const q = search.toLowerCase()
-      result = result.filter(
-        (s) =>
-          s.name.toLowerCase().includes(q) || String(s.number).includes(q)
-      )
+  const filtered = useMemo(() => {
+    let result = playable.filter((s) => hasAllTags(s.tags, selectedTags))
+
+    const q = searchKey(search.trim())
+    if (q) {
+      result = result.filter((s) => songSearchText(s).includes(q))
     }
 
     return [...result].sort((a, b) => {
@@ -62,7 +68,7 @@ export function PublicCatalog() {
           return 0
       }
     })
-  }, [songs, search, sortKey, sortDir])
+  }, [playable, selectedTags, search, sortKey, sortDir])
 
   if (loading) {
     return (
@@ -101,12 +107,18 @@ export function PublicCatalog() {
         />
         <input
           type="text"
-          placeholder="Buscar por nome ou número..."
+          placeholder="Buscar por nome, número, tema ou tag..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="w-full rounded-lg border border-border bg-bg-input pl-9 pr-3 py-2 text-sm text-text-primary placeholder:text-text-muted outline-none focus:border-accent-light"
         />
       </div>
+
+      <TagFilter
+        songs={playable}
+        selected={selectedTags}
+        onChange={setSelectedTags}
+      />
 
       <div className="overflow-x-auto rounded-xl border border-border">
         <table className="w-full text-left text-sm">
@@ -154,6 +166,10 @@ export function PublicCatalog() {
                     {formatSongTitle(song.number, song.name)}
                     <ExternalLink size={12} className="opacity-40 shrink-0" />
                   </a>
+                  {song.theme && (
+                    <p className="mt-0.5 text-xs text-text-muted">{song.theme}</p>
+                  )}
+                  <SongTags tags={song.tags} className="mt-1 flex" />
                 </td>
                 <td className="px-4 py-3 text-text-secondary text-xs">
                   {song.last_played ? formatDate(song.last_played) : '--'}

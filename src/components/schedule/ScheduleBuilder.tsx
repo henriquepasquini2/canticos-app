@@ -22,6 +22,9 @@ import { Input } from '@/components/ui/Input'
 import { Badge } from '@/components/ui/Badge'
 import { getDiversityColor, getDiversityBg, formatDateWithWeekday, cn } from '@/lib/utils'
 import { formatSongTitle, getDriveUrl } from '@/components/songs/SongName'
+import { SongTags } from '@/components/songs/SongTags'
+import { TagFilter } from '@/components/songs/TagFilter'
+import { hasAllTags, searchKey, songSearchText } from '@/lib/tags'
 import { toast } from 'sonner'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/lib/auth'
@@ -41,6 +44,7 @@ export function ScheduleBuilder({ date }: ScheduleBuilderProps) {
   /** Require resolved session + approved role so we never show the editor before auth finishes. */
   const canEdit = !!user && isApproved
   const [search, setSearch] = useState('')
+  const [selectedTags, setSelectedTags] = useState<string[]>([])
   const [commentText, setCommentText] = useState('')
 
   const commentAuthorLabel = useMemo(
@@ -114,20 +118,23 @@ export function ScheduleBuilder({ date }: ScheduleBuilderProps) {
 
   const selectedSongIds = useMemo(() => new Set(localSongIds), [localSongIds])
 
+  /** Playable songs not yet in the schedule (before search / tag filters). */
+  const candidateSongs = useMemo(
+    () =>
+      allSongs.filter(
+        (s) => s.is_playable && s.is_ready && !selectedSongIds.has(s.id)
+      ),
+    [allSongs, selectedSongIds]
+  )
+
   const availableSongs = useMemo(() => {
-    let result = allSongs.filter(
-      (s) => s.is_playable && s.is_ready && !selectedSongIds.has(s.id)
-    )
-    if (search) {
-      const q = search.toLowerCase()
-      result = result.filter(
-        (s) =>
-          s.name.toLowerCase().includes(q) ||
-          String(s.number).includes(q)
-      )
+    let result = candidateSongs.filter((s) => hasAllTags(s.tags, selectedTags))
+    const q = searchKey(search.trim())
+    if (q) {
+      result = result.filter((s) => songSearchText(s).includes(q))
     }
     return result.sort((a, b) => b.days_since_last - a.days_since_last)
-  }, [allSongs, selectedSongIds, search])
+  }, [candidateSongs, selectedTags, search])
 
   const scheduledSongsDisplay = useMemo(() => {
     return localSongIds
@@ -506,12 +513,18 @@ export function ScheduleBuilder({ date }: ScheduleBuilderProps) {
               />
               <input
                 type="text"
-                placeholder="Buscar cântico..."
+                placeholder="Buscar por nome, número, tema ou tag..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="w-full rounded-lg border border-border bg-bg-input pl-9 pr-3 py-2 text-sm text-text-primary placeholder:text-text-muted outline-none focus:border-accent-light"
               />
             </div>
+            <TagFilter
+              songs={candidateSongs}
+              selected={selectedTags}
+              onChange={setSelectedTags}
+              className="mb-4"
+            />
             <Droppable droppableId="available">
               {(provided, snapshot) => (
                 <div
@@ -533,6 +546,7 @@ export function ScheduleBuilder({ date }: ScheduleBuilderProps) {
                           ref={dragProvided.innerRef}
                           {...dragProvided.draggableProps}
                           {...dragProvided.dragHandleProps}
+                          title={song.theme ?? undefined}
                           className={cn(
                             'flex items-center gap-2 sm:gap-3 rounded-lg border border-transparent p-2 sm:p-3 transition-all cursor-grab active:cursor-grabbing',
                             getDiversityBg(song.days_since_last),
@@ -553,7 +567,7 @@ export function ScheduleBuilder({ date }: ScheduleBuilderProps) {
                               </span>
                               <ExternalLink size={10} className="opacity-40 shrink-0" />
                             </a>
-                            <p className="text-xs text-text-muted">
+                            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-text-muted">
                               <span className={getDiversityColor(song.days_since_last)}>
                                 {song.days_since_last >= 99999
                                   ? 'Nunca tocada'
@@ -561,6 +575,7 @@ export function ScheduleBuilder({ date }: ScheduleBuilderProps) {
                                     ? `Em ${Math.abs(song.days_since_last)}d`
                                     : `${song.days_since_last}d`}
                               </span>
+                              <SongTags tags={song.tags} />
                             </p>
                           </div>
                           <button
@@ -581,7 +596,9 @@ export function ScheduleBuilder({ date }: ScheduleBuilderProps) {
                   {provided.placeholder}
                   {availableSongs.length === 0 && (
                     <p className="text-sm text-text-muted text-center py-8">
-                      Nenhum cântico disponível.
+                      {selectedTags.length > 0 || search
+                        ? 'Nenhum cântico com esses filtros.'
+                        : 'Nenhum cântico disponível.'}
                     </p>
                   )}
                 </div>

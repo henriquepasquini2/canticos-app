@@ -6,6 +6,12 @@ export interface Song {
   is_ready: boolean
   notes: string | null
   drive_folder_id: string | null
+  /** Tags from "Repertório - tags.xlsx" (migration 16); see src/lib/tags.ts. */
+  tags?: string[] | null
+  /** One-line summary of the lyrics. */
+  theme?: string | null
+  /** Bible reference, e.g. "Sl 103.1-5". */
+  bible_ref?: string | null
   created_at: string
 }
 
