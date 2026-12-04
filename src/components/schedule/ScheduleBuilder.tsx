@@ -7,7 +7,7 @@ import {
 } from '@hello-pangea/dnd'
 import { useBlocker } from 'react-router-dom'
 import { isSunday, parseISO } from 'date-fns'
-import { Search, Music, Save, AlertTriangle, Plus, ExternalLink, Trash2 } from 'lucide-react'
+import { Search, Music, Save, AlertTriangle, Plus, ExternalLink, Trash2, Ban } from 'lucide-react'
 import { useSongsWithStats } from '@/hooks/useSongs'
 import { useSunday } from '@/hooks/useSundays'
 import { useComments } from '@/hooks/useComments'
@@ -51,6 +51,8 @@ export function ScheduleBuilder({ date }: ScheduleBuilderProps) {
   const onSunday = isSunday(parseISO(date))
   const [titleDraft, setTitleDraft] = useState('')
   const [savingTitle, setSavingTitle] = useState(false)
+  const [savingNoSongs, setSavingNoSongs] = useState(false)
+  const noSongs = !!sunday?.no_songs
   /** True while the user is editing the service name (don't overwrite it on refetch). */
   const titleDirtyRef = useRef(false)
 
@@ -246,6 +248,34 @@ export function ScheduleBuilder({ date }: ScheduleBuilderProps) {
     toast.success(title ? `Nome salvo: ${title}` : 'Nome do culto removido')
   }
 
+  const handleToggleNoSongs = async (next: boolean) => {
+    if (next && (localSongIds.length > 0 || (sunday?.sunday_songs.length ?? 0) > 0)) {
+      toast.error('Remova os cânticos da programação (e salve) antes de marcar "Sem cânticos".')
+      return
+    }
+    setSavingNoSongs(true)
+    const { error } = sunday
+      ? await supabase.from('sundays').update({ no_songs: next }).eq('id', sunday.id)
+      : await supabase
+          .from('sundays')
+          .upsert({ date, no_songs: next }, { onConflict: 'date' })
+    setSavingNoSongs(false)
+
+    if (error) {
+      console.error('no_songs save error:', error)
+      toast.error(
+        /no_songs/i.test(error.message)
+          ? 'Banco sem a coluna "no_songs": rode a migração 15_no_songs_flag.sql no Supabase.'
+          : isRlsOrAuthError(error)
+            ? 'Sem permissão ou sessão expirada. Atualize a página.'
+            : 'Erro ao salvar'
+      )
+      return
+    }
+    await refetch()
+    toast.success(next ? 'Marcado: sem cânticos neste culto' : 'Cânticos liberados neste culto')
+  }
+
   const canDeleteComment = useCallback(
     (commentUserId: string | null) => {
       if (!user?.id) return false
@@ -303,12 +333,19 @@ export function ScheduleBuilder({ date }: ScheduleBuilderProps) {
           <div className="flex items-center gap-2 mb-4">
             <Music size={18} className="text-accent-light" />
             <h2 className="text-base font-semibold">Cânticos</h2>
-            <Badge variant="info">
-              {scheduledSongsDisplay.length} cânticos
-            </Badge>
+            {!noSongs && (
+              <Badge variant="info">
+                {scheduledSongsDisplay.length} cânticos
+              </Badge>
+            )}
           </div>
 
-          {scheduledSongsDisplay.length > 0 ? (
+          {noSongs ? (
+            <div className="flex flex-col items-center justify-center py-12 text-text-muted">
+              <Ban size={32} className="mb-2 opacity-40" />
+              <p className="text-sm">Não haverá cânticos neste culto.</p>
+            </div>
+          ) : scheduledSongsDisplay.length > 0 ? (
             <div className="space-y-2">
               {scheduledSongsDisplay.map((song, index) => (
                 <div
@@ -433,12 +470,31 @@ export function ScheduleBuilder({ date }: ScheduleBuilderProps) {
           <p className="mt-1 text-xs text-text-muted">
             Salva ao sair do campo ou apertar Enter.
           </p>
+          <label className="mt-3 flex cursor-pointer items-center gap-2 text-sm text-text-secondary">
+            <input
+              type="checkbox"
+              checked={noSongs}
+              disabled={savingNoSongs}
+              onChange={(e) => void handleToggleNoSongs(e.target.checked)}
+              className="h-4 w-4 cursor-pointer accent-[var(--color-warning)]"
+            />
+            Sem cânticos neste culto (ex.: cantata)
+          </label>
         </div>
       </div>
 
       <DragDropContext onDragEnd={handleDragEnd}>
         <div className="grid lg:grid-cols-2 gap-6 min-w-0">
-          {/* Available Songs */}
+          {noSongs ? (
+            <div className="flex flex-col items-center justify-center rounded-xl border border-warning/30 bg-warning/5 p-8 text-center">
+              <Ban size={32} className="mb-3 text-warning opacity-70" />
+              <p className="font-medium">Sem cânticos neste culto</p>
+              <p className="mt-1 text-sm text-text-secondary">
+                Desmarque a opção acima para montar a programação.
+              </p>
+            </div>
+          ) : (
+          /* Available Songs */
           <div className="rounded-xl border border-border bg-bg-card p-4 sm:p-5 min-w-0 overflow-hidden">
             <h2 className="text-base font-semibold mb-4">
               Cânticos Disponíveis
@@ -532,9 +588,11 @@ export function ScheduleBuilder({ date }: ScheduleBuilderProps) {
               )}
             </Droppable>
           </div>
+          )}
 
           {/* Schedule Drop Zone */}
           <div className="space-y-6 min-w-0 overflow-hidden">
+            {!noSongs && (
             <div className="rounded-xl border border-border bg-bg-card p-4 sm:p-5">
               <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2">
@@ -595,6 +653,7 @@ export function ScheduleBuilder({ date }: ScheduleBuilderProps) {
                 )}
               </Droppable>
             </div>
+            )}
 
             {/* Comments */}
             <div className="rounded-xl border border-border bg-bg-card p-4 sm:p-5">

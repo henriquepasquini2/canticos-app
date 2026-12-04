@@ -147,7 +147,9 @@ export function Dashboard() {
             </div>
           ) : (
             <p className="text-sm text-text-muted">
-              Nenhum cântico planejado ainda.
+              {nextSundayData?.no_songs
+                ? 'Sem cânticos neste culto.'
+                : 'Nenhum cântico planejado ainda.'}
             </p>
           )}
         </div>
@@ -190,7 +192,7 @@ export function Dashboard() {
                   ))}
                   {s.sunday_songs.length === 0 && (
                     <span className="text-xs text-text-muted">
-                      Sem cânticos
+                      {s.no_songs ? 'Sem cânticos neste culto' : 'A definir'}
                     </span>
                   )}
                 </div>

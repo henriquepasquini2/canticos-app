@@ -15,6 +15,8 @@ export interface Sunday {
   date: string
   /** Optional name for special services, e.g. "Culto de Natal". */
   title?: string | null
+  /** No songs on this date (e.g. a Christmas cantata). */
+  no_songs?: boolean | null
   notes: string | null
   created_at: string
 }

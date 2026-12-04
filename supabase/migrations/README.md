@@ -18,5 +18,6 @@ Run these in the Supabase **SQL Editor** for your project, **in this order** (on
 | 12 | `12_ensure_core_tables_realtime_publication.sql` | Realtime: ensure `sundays`, `sunday_songs`, `suggestions`, `comments` are in `supabase_realtime` (run if live updates never arrive) |
 | 13 | `13_security_hardening.sql` | Security: drop sensitive tables from Realtime publication; tighten `settings` admin policy |
 | 14 | `14_special_services.sql` | Adds optional `title` on `sundays` for special services on any weekday (Natal, Ação de Graças, …) |
+| 15 | `15_no_songs_flag.sql` | Adds `no_songs` on `sundays` to mark a date with no songs (e.g. cantata) |
 
 If the database already existed, do not re-run older scripts blindly — verify policies in the Supabase dashboard first.

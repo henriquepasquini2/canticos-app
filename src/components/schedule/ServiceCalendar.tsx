@@ -14,7 +14,7 @@ import {
   parseISO,
 } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
-import { CalendarPlus, ChevronLeft, ChevronRight, ExternalLink, Plus, Star } from 'lucide-react'
+import { Ban, CalendarPlus, ChevronLeft, ChevronRight, ExternalLink, Plus, Star } from 'lucide-react'
 import { useSundays } from '@/hooks/useSundays'
 import { useMultiRealtime, REALTIME, LIVE_DATA_POLL_MS } from '@/hooks/useRealtime'
 import { useAuth } from '@/lib/auth'
@@ -31,9 +31,9 @@ interface ServiceCalendarProps {
   admin?: boolean
 }
 
-/** A non-Sunday row counts as an event only if it has a name or songs. */
+/** A non-Sunday row counts as an event only if it has a name, songs or the "sem cânticos" mark. */
 function isEvent(s: SundayWithSongs | undefined): s is SundayWithSongs {
-  return !!s && (!!s.title?.trim() || s.sunday_songs.length > 0)
+  return !!s && (!!s.title?.trim() || !!s.no_songs || s.sunday_songs.length > 0)
 }
 
 export function ServiceCalendar({ basePath, admin = false }: ServiceCalendarProps) {
@@ -146,6 +146,7 @@ export function ServiceCalendar({ basePath, admin = false }: ServiceCalendarProp
             const raw = serviceMap.get(dateStr)
             const service = sunday || isEvent(raw) ? raw : undefined
             const special = !!service && isSpecialService(dateStr, service.title)
+            const noSongs = !!service?.no_songs
             const hasSongs = (service?.sunday_songs.length ?? 0) > 0
             const today = isToday(day)
             const highlighted = sunday || !!service
@@ -155,7 +156,7 @@ export function ServiceCalendar({ basePath, admin = false }: ServiceCalendarProp
             const className = cn(
               'group relative min-h-24 p-2 transition-colors block',
               hasSongs && 'min-h-36 sm:min-h-44',
-              special
+              special || noSongs
                 ? 'bg-warning/10 hover:bg-warning/15'
                 : highlighted
                   ? 'bg-bg-card hover:bg-bg-card-hover'
@@ -189,6 +190,12 @@ export function ServiceCalendar({ basePath, admin = false }: ServiceCalendarProp
                     <span className="line-clamp-2 break-words">
                       {serviceLabel(dateStr, service.title)}
                     </span>
+                  </div>
+                )}
+                {noSongs && (
+                  <div className="mt-1 flex items-center gap-1 text-[11px] text-text-muted sm:text-xs">
+                    <Ban size={11} className="shrink-0" />
+                    Sem cânticos
                   </div>
                 )}
                 {service && (
@@ -242,6 +249,7 @@ export function ServiceCalendar({ basePath, admin = false }: ServiceCalendarProp
             const dateStr = format(day, 'yyyy-MM-dd')
             const service = serviceMap.get(dateStr)
             const special = isSpecialService(dateStr, service?.title)
+            const noSongs = !!service?.no_songs
             const hasSongs = !!service && service.sunday_songs.length > 0
 
             return (
@@ -250,7 +258,7 @@ export function ServiceCalendar({ basePath, admin = false }: ServiceCalendarProp
                 to={`${basePath}/${dateStr}`}
                 className={cn(
                   'flex flex-col gap-3 rounded-xl border p-4 transition-colors sm:flex-row sm:items-start sm:gap-4',
-                  special
+                  special || noSongs
                     ? 'border-warning/30 bg-warning/5 hover:bg-warning/10'
                     : 'border-border bg-bg-card hover:bg-bg-card-hover'
                 )}
@@ -298,6 +306,11 @@ export function ServiceCalendar({ basePath, admin = false }: ServiceCalendarProp
                         </DriveLink>
                       ))}
                     </div>
+                  ) : noSongs ? (
+                    <span className="flex items-center gap-1.5 text-sm text-text-muted">
+                      <Ban size={14} className="shrink-0" />
+                      Sem cânticos neste culto
+                    </span>
                   ) : (
                     <span className="text-sm text-text-muted">
                       {admin && isFuture(day) ? 'A planejar' : 'Sem registro'}

@@ -36,13 +36,21 @@ export function isSpecialService(date: string, title?: string | null): boolean {
  * Weekday rows with neither a title nor songs are leftovers and are skipped.
  */
 export function followingServices<
-  T extends { date: string; title?: string | null; sunday_songs: unknown[] },
+  T extends {
+    date: string
+    title?: string | null
+    no_songs?: boolean | null
+    sunday_songs: unknown[]
+  },
 >(upcoming: T[], nextSundayStr: string, count = 4): T[] {
   return upcoming
     .filter((s) => s.date !== nextSundayStr)
     .filter(
       (s) =>
-        isSunday(parseISO(s.date)) || !!s.title?.trim() || s.sunday_songs.length > 0
+        isSunday(parseISO(s.date)) ||
+        !!s.title?.trim() ||
+        !!s.no_songs ||
+        s.sunday_songs.length > 0
     )
     .slice(0, count)
 }

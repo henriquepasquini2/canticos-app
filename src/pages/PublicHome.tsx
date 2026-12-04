@@ -97,7 +97,11 @@ export function PublicHome() {
         ) : (
           <div className="flex items-center gap-3 text-text-muted">
             <Music size={20} className="opacity-40" />
-            <p className="text-sm">Programação ainda não definida.</p>
+            <p className="text-sm">
+              {nextSundayData?.no_songs
+                ? 'Não haverá cânticos neste culto.'
+                : 'Programação ainda não definida.'}
+            </p>
           </div>
         )}
       </div>
@@ -140,7 +144,9 @@ export function PublicHome() {
                   </DriveLink>
                 ))}
                 {s.sunday_songs.length === 0 && (
-                  <span className="text-xs text-text-muted">Sem cânticos</span>
+                  <span className="text-xs text-text-muted">
+                    {s.no_songs ? 'Sem cânticos neste culto' : 'A definir'}
+                  </span>
                 )}
               </div>
             </Link>
