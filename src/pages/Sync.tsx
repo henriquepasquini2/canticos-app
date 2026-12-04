@@ -50,6 +50,11 @@ interface DriveFile {
   number: number | null
 }
 
+/** Nome do cântico a partir do nome da pasta: "75 Teus Altares" / "75 - Teus Altares" → "Teus Altares". */
+function songNameFromFolder(folderName: string): string {
+  return folderName.replace(/^\d+\s*(?:[-–—]\s*)?/, '').trim()
+}
+
 function parseCSV(text: string): SheetRow[] {
   const lines = text.split('\n')
   const rows: SheetRow[] = []
@@ -324,18 +329,29 @@ export function Sync() {
     setNewDriveSongs([])
 
     try {
-      const url = `https://www.googleapis.com/drive/v3/files?q='${folderId}'+in+parents+and+mimeType='application/vnd.google-apps.folder'&fields=files(id,name)&key=${googleApiKey}&pageSize=200`
-      const res = await fetch(url)
+      const q = encodeURIComponent(
+        `'${folderId}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`
+      )
+      const rawFiles: { id: string; name: string }[] = []
+      let pageToken: string | undefined
+      do {
+        const url =
+          `https://www.googleapis.com/drive/v3/files?q=${q}` +
+          `&fields=nextPageToken,files(id,name)&pageSize=1000&key=${googleApiKey}` +
+          (pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : '')
+        const res = await fetch(url)
 
-      if (!res.ok) {
-        const err = await res.json()
-        throw new Error(err.error?.message || `HTTP ${res.status}`)
-      }
+        if (!res.ok) {
+          const err = await res.json()
+          throw new Error(err.error?.message || `HTTP ${res.status}`)
+        }
 
-      const data = await res.json()
-      const files: DriveFile[] = (
-        data.files as { id: string; name: string }[]
-      ).map((f) => {
+        const data = await res.json()
+        rawFiles.push(...((data.files ?? []) as { id: string; name: string }[]))
+        pageToken = data.nextPageToken
+      } while (pageToken)
+
+      const files: DriveFile[] = rawFiles.map((f) => {
         const match = f.name.match(/^(\d+)\s/)
         return {
           id: f.id,
@@ -346,31 +362,44 @@ export function Sync() {
 
       setDriveFiles(files)
 
-      const { data: existingSongs } = await supabase
+      const { data: existingSongs, error: fetchErr } = await supabase
         .from('songs')
-        .select('number, drive_folder_id')
-      const existingMap = new Map<number, string | null>()
+        .select('number, name, drive_folder_id')
+      if (fetchErr) throw new Error(fetchErr.message)
+      const existingMap = new Map<
+        number,
+        { name: string; drive_folder_id: string | null }
+      >()
       ;(existingSongs || []).forEach(
-        (s: { number: number; drive_folder_id: string | null }) =>
-          existingMap.set(s.number, s.drive_folder_id)
+        (s: { number: number; name: string; drive_folder_id: string | null }) =>
+          existingMap.set(s.number, s)
       )
 
       let linksUpdated = 0
+      let namesUpdated = 0
+      let updateFailures = 0
       for (const f of files) {
         if (f.number === null) continue
-        if (!existingMap.has(f.number)) continue
         const current = existingMap.get(f.number)
-        if (current === f.id) continue
+        if (!current) continue
+
+        const patch: { drive_folder_id?: string; name?: string } = {}
+        if (current.drive_folder_id !== f.id) patch.drive_folder_id = f.id
+        const driveName = songNameFromFolder(f.name)
+        if (driveName && driveName !== current.name) patch.name = driveName
+        if (!patch.drive_folder_id && !patch.name) continue
 
         const { error: updateErr } = await supabase
           .from('songs')
-          .update({ drive_folder_id: f.id })
+          .update(patch)
           .eq('number', f.number)
 
         if (updateErr) {
           console.error(`Failed to update song ${f.number}:`, updateErr.message)
+          updateFailures++
         } else {
-          linksUpdated++
+          if (patch.drive_folder_id) linksUpdated++
+          if (patch.name) namesUpdated++
         }
       }
 
@@ -381,6 +410,10 @@ export function Sync() {
 
       const msgs: string[] = [`${files.length} pastas encontradas`]
       if (linksUpdated > 0) msgs.push(`${linksUpdated} links atualizados`)
+      if (namesUpdated > 0) msgs.push(`${namesUpdated} nome(s) atualizado(s)`)
+      if (updateFailures > 0) {
+        toast.error(`${updateFailures} música(s) não puderam ser atualizadas`)
+      }
       if (newSongs.length > 0) {
         msgs.push(`${newSongs.length} música(s) nova(s)`)
         toast.info(msgs.join('. '))
@@ -402,8 +435,11 @@ export function Sync() {
     const rows = newDriveSongs
       .filter((f) => f.number !== null)
       .map((f) => {
-        const name = f.name.replace(/^\d+\s*/, '').trim()
-        return { number: f.number!, name, drive_folder_id: f.id }
+        return {
+          number: f.number!,
+          name: songNameFromFolder(f.name),
+          drive_folder_id: f.id,
+        }
       })
 
     const { error } = await supabase.from('songs').upsert(rows, {
@@ -573,7 +609,8 @@ export function Sync() {
         </div>
         <p className="text-sm text-text-secondary">
           Verifica se há novas pastas de músicas no Google Drive que ainda não
-          estão no catálogo, e atualiza os links de cada cântico.
+          estão no catálogo, e atualiza os links e os nomes de cada cântico
+          (se a pasta foi renomeada no Drive).
         </p>
 
         <div className="flex gap-2">
